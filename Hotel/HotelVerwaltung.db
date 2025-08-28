@@ -1,0 +1,132 @@
+-- Gäste
+CREATE TABLE guests (
+  guest_id     INTEGER  PRIMARY KEY AUTOINCREMENT,
+  name         TEXT     NOT NULL,
+  lastname     TEXT     NOT NULL,
+  email        TEXT     UNIQUE,
+  balance_euro REAL     NOT NULL DEFAULT 0.0   -- Guthaben in Euro
+);
+
+-- Zimmer
+CREATE TABLE rooms (
+  room_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_number     TEXT    NOT NULL UNIQUE, 
+  category        TEXT, 
+  description     TEXT,
+  capacity        INTEGER NOT NULL CHECK(capacity > 0),   -- wie viel Personen im Zimmer
+  price_per_night REAL    NOT NULL CHECK(price_per_night >= 0)  -- Preis pro Nacht in €
+);
+
+-- Buchungen (FK auf guests/rooms; BOOLEAN als INTEGER 0/1)
+CREATE TABLE  bookings (
+  booking_id  INTEGER   PRIMARY KEY AUTOINCREMENT,
+  guest_id    INTEGER   NOT NULL,
+  room_id     INTEGER   NOT NULL,
+  from_date   TEXT      NOT NULL,   -- 'YYYY-MM-DD'
+  to_date     TEXT      NOT NULL,   -- inklusiv
+  pets        BOOLEAN   NOT NULL DEFAULT 0, -- 0 = keine Haustiere, 1 = Haustiere erlaubt
+  FOREIGN KEY (guest_id) REFERENCES guests(guest_id),
+  FOREIGN KEY (room_id)  REFERENCES rooms(room_id)
+);
+
+DROP TABLE guests;
+DROP TABLE rooms;
+DROP TABLE bookings;
+
+INSERT INTO guests (name, lastname, email, balance_euro) VALUES
+ ('Luna',   'Mondschein',  'luna@hotelmail.com', 320.50),
+ ('Katja',    'Bobicov',   'katja@hotelmail.com',   850.00),
+ ('Mira',   'Himmelskind', 'mira@hotelmail.com',150.75),
+ ('Pavel',   'Sonnengruen', 'pavel@hotelmail.com',1000.00),
+ ('Irina',  'Schedlberger',   'irina@hotelmail.com', 45.00);
+
+
+INSERT INTO rooms (room_number, category, description, capacity, price_per_night) VALUES
+ ('101', 'Einzelzimmer',   'Kleines Zimmer mit Blick auf den Kräutergarten', 1, 72.50),
+ ('102', 'Einzelzimmer',   'Kleines Zimmer modern', 1, 100.50),
+ ('201', 'Doppelzimmer',   'Modernes Zimmer mit Balkon und zwei Betten', 2, 130.00),
+ ('202', 'Doppelzimmer',   'Romantisches Rundzimmer', 2, 185.75),
+ ('301', 'Suite',          'Luxussuite mit goldener Badewanne', 3, 310.00),
+ ('401', 'Familienzimmer', 'Großes Zimmer mit Stockbetten für Kinder', 4, 320.50);
+
+INSERT INTO rooms (room_number, category, description, capacity, price_per_night) VALUES
+('202', 'Doppelzimmer',   'Romantisches Rundzimmer', 2, 185.75);
+
+SELECT * FROM guests;
+SELECT * FROM rooms;
+SELECT * FROM bookings;
+
+INSERT INTO bookings (guest_id, room_id, from_date, to_date, pets) VALUES
+ (2, 3, '2025-09-05', '2025-09-07', 0),  -- Katja -> 201
+ (1, 1, '2025-09-10', '2025-09-12', 1),  -- Luna  -> 101 (mit Haustier)
+ (3, 5, '2025-09-20', '2025-09-25', 0),  -- Mira  -> 301
+ (4, 6, '2025-09-15', '2025-09-18', 1),  -- Pavel -> 401 (mit Haustier)
+ (5, 2, '2025-09-08', '2025-09-08', 0);  -- Irina -> 102
+
+--Gast-Infos (Name, Nachname, Email, Guthaben) und dazu das gebuchte Zimmer
+SELECT 
+    g.name        AS vorname,
+    g.lastname    AS nachname,
+    g.email,
+    g.balance_euro,
+    r.room_number,
+    r.category,
+    b.from_date,
+    b.to_date,
+    CASE b.pets WHEN 1 THEN 'mit Haustier' ELSE 'ohne Haustier' END AS haustiere
+FROM bookings b
+JOIN guests g ON b.guest_id = g.guest_id
+JOIN rooms  r ON b.room_id  = r.room_id
+ORDER BY b.from_date;
+
+--Nur Zimmer, die mind. 3 Personen erlauben (WHERE + ORDER BY)
+SELECT room_number, category, capacity, price_per_night
+FROM rooms
+WHERE capacity >= 3
+ORDER BY price_per_night ASC;
+
+--Buchungen mit Haustieren (WHERE)
+SELECT g.name, g.lastname, r.room_number, b.from_date, b.to_date,
+CASE b.pets WHEN 1 THEN 'mit Haustier' ELSE 'ohne Haustier' END AS haustiere
+FROM bookings b
+JOIN guests g ON g.guest_id = b.guest_id
+JOIN rooms  r ON r.room_id  = b.room_id
+WHERE b.pets = 1
+ORDER BY b.from_date;
+
+--Manipulation:
+
+--Preis eines Zimmers ändern
+UPDATE rooms
+SET price_per_night = 195.00
+WHERE room_number = '202';
+
+-- Email eines Gasts aktualisieren
+UPDATE guests
+SET email = 'katja.bobicov@hotelmail.com'
+WHERE guest_id=2;
+
+--zur Kontrolle
+SELECT * FROM guests;
+SELECT * FROM rooms;
+SELECT * FROM bookings;
+
+DELETE FROM rooms
+WHERE room_number = '201';
+
+-- Eine konkrete Buchung löschen (z. B. die von Irina am 2025-09-08)
+DELETE FROM bookings
+WHERE booking_id = 5;
+
+INSERT INTO bookings (guest_id, room_id, from_date, to_date, pets) VALUES
+ (5, 2, '2025-09-08', '2025-09-08', 0);  -- Irina -> 102
+ 
+
+
+--Unterschied:
+	--•	INTEGER PRIMARY KEY
+	--•	ist Standard, IDs können nach DELETE wieder frei werden
+	--•	z. B. du hast Buchungen 1,2,3,4,5 → du löscht 5 → die nächste Insert bekommt wieder 5
+	--•	INTEGER PRIMARY KEY AUTOINCREMENT
+	--•	zwingt SQLite, immer den höchsten bisher vergebenen Wert +1 zu nehmen
+	--•	auch wenn du 5 löschst, wird der nächste Wert 6 sein
